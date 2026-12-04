@@ -15,15 +15,26 @@ jobs:
       - name: Extract project ZIP if present
         shell: pwsh
         run: |
-          if (Test-Path "./ClickSchoolPrintPro.zip") {
-            Expand-Archive -Path "./ClickSchoolPrintPro.zip" -DestinationPath "./_unpacked" -Force
-            $src = if (Test-Path "./_unpacked/ClickSchoolPrintPro/ClickSchoolPrintPro.csproj") {
-              "./_unpacked/ClickSchoolPrintPro"
-            } else {
-              "./_unpacked"
-            }
-            Copy-Item -Path "$src/*" -Destination "./" -Recurse -Force
+          $zip = Get-ChildItem -Path . -Filter *.zip -File | Select-Object -First 1
+          if ($zip) {
+            Write-Host "Extracting $($zip.Name)"
+            Expand-Archive -Path $zip.FullName -DestinationPath "./_unpacked" -Force
           }
+
+      - name: Find project file
+        id: findproj
+        shell: pwsh
+        run: |
+          $proj = Get-ChildItem -Path . -Filter *.csproj -Recurse -File |
+                  Where-Object { $_.FullName -notmatch '\\(obj|bin)\\' } |
+                  Select-Object -First 1
+          if (-not $proj) {
+            Write-Host "Files in repo:"
+            Get-ChildItem -Recurse -Depth 3 | Select-Object -ExpandProperty FullName
+            throw "No .csproj found"
+          }
+          Write-Host "Using project: $($proj.FullName)"
+          "path=$($proj.FullName)" >> $env:GITHUB_OUTPUT
 
       - name: Setup .NET 6 SDK
         uses: actions/setup-dotnet@v4
@@ -31,11 +42,12 @@ jobs:
           dotnet-version: '6.0.x'
 
       - name: Publish Single-File x64 EXE
+        shell: pwsh
         run: |
-          dotnet publish ClickSchoolPrintPro.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./release
+          dotnet publish "${{ steps.findproj.outputs.path }}" -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./release
 
-      - name: Upload ClickSchoolPrintPro.exe
+      - name: Upload EXE
         uses: actions/upload-artifact@v4
         with:
           name: ClickSchoolPrintPro-Win64
-          path: ./release/ClickSchoolPrintPro.exe
+          path: ./release/*.exe
