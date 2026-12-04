@@ -12,6 +12,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Extract project ZIP if present
+        shell: pwsh
+        run: |
+          if (Test-Path "./ClickSchoolPrintPro.zip") {
+            Expand-Archive -Path "./ClickSchoolPrintPro.zip" -DestinationPath "./_unpacked" -Force
+            $src = if (Test-Path "./_unpacked/ClickSchoolPrintPro/ClickSchoolPrintPro.csproj") {
+              "./_unpacked/ClickSchoolPrintPro"
+            } else {
+              "./_unpacked"
+            }
+            Copy-Item -Path "$src/*" -Destination "./" -Recurse -Force
+          }
+
       - name: Setup .NET 6 SDK
         uses: actions/setup-dotnet@v4
         with:
